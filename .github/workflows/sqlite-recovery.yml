@@ -1,0 +1,27 @@
+name: SQLite recovery checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/sqlite_recovery.py'
+      - '.github/workflows/sqlite-recovery.yml'
+  pull_request:
+    paths:
+      - 'tools/sqlite_recovery.py'
+      - '.github/workflows/sqlite-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/sqlite_recovery.py self-test
