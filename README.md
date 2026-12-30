@@ -1,5 +1,7 @@
 # Mercato — Digital Solution9 Engineering Portfolio
 
+[العربية](README.ar.md) · English edition
+
 <!-- DS9-discovery -->
 **E-commerce platform with inventory and checkout — full-stack source code and local demo.**
 
