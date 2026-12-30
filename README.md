@@ -1,5 +1,11 @@
 # Mercato — Digital Solution9 Engineering Portfolio
 
+<!-- DS9-discovery -->
+**E-commerce platform with inventory and checkout — full-stack source code and local demo.**
+
+React and FastAPI; product catalogue, order management, stock validation and transaction integrity. Explore the documented setup and scope before adapting it; local portfolio MVP, not a hosted production service.
+<!-- /DS9-discovery -->
+
 <!-- DS9-visitor-intro -->
 **Checkout should protect stock — not simply create an order.**
 
