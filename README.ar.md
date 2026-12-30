@@ -2,6 +2,10 @@
 
 # Mercato — التجارة الإلكترونية
 
+
+![مخطط آلية عمل Mercato](docs/portfolio-cover.svg)
+
+
 **الحلول الرقمية 9 | هندسة تطبيقات الويب**
 
 [النسخة الإنجليزية](README.md) · [تحميل الشفرة المصدرية](https://github.com/shakaleita/Mercato-E-Commerce-Platform/archive/refs/heads/main.zip) · [نتائج الاختبارات](https://github.com/shakaleita/Mercato-E-Commerce-Platform/actions)
