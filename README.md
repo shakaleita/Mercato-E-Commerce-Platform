@@ -1,5 +1,16 @@
 # Mercato — Digital Solution9 Engineering Portfolio
 
+<!-- DS9-visitor-intro -->
+**Checkout should protect stock — not simply create an order.**
+
+Try the inventory and checkout workflow. Review stock validation and transaction handling, including the cancellation path described in the project.
+
+[Local setup](#run-locally) · [Source ZIP](https://github.com/shakaleita/Mercato-E-Commerce-Platform/archive/refs/heads/main.zip) · [DS9 engineering portfolio](https://github.com/shakaleita)
+
+**Start with the current authentication and setup instructions below, using synthetic data only.** These are local portfolio MVPs; read the operational limitations before exposing any service. If this project helps you, star the repository or leave a reproducible suggestion.
+<!-- /DS9-visitor-intro -->
+
+
 ## v0.5: Engineering upgrade
 
 **Current authentication:** First owner registration requires a server-configured `OWNER_SETUP_TOKEN`. Protected API routes use an HTTP-only session cookie. Owner password changes revoke all active sessions. In production mode (`APP_ENV=production`), the cookie is always `Secure`, even if `COOKIE_SECURE=0` is mistakenly configured. Local HTTP demos should leave `APP_ENV` unset. This is **single-owner demo access**, not organisation RBAC.
