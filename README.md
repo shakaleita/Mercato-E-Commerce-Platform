@@ -32,7 +32,7 @@ Try the inventory and checkout workflow. Review stock validation and transaction
 
 **Security:** owner-only session authentication, password hashing, session revocation and an operator-provided first-account token (`OWNER_SETUP_TOKEN`) now protect the API. Create a unique 24+ character token in your local environment before initial registration. No real user/client data should be entered.
 
-**Run locally:** In `backend/`, install `requirements.txt`, set `OWNER_SETUP_TOKEN` to a random secret (for example, generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`), then run `uvicorn main:app --reload`. In `frontend/`, run `npm install` and `npm run dev`. Register the first owner with the same setup token in the login screen. Afterward, additional registration is disabled. Run tests using `cd backend && python -m pytest -q`.
+**Run locally:** In `backend/`, install `requirements.txt`, set `OWNER_SETUP_TOKEN` to a random secret (for example, generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`), then run `uvicorn main:app --reload`. In `frontend/`, run `npm ci` and `npm run dev`. Register the first owner with the same setup token in the login screen. Afterward, additional registration is disabled. Run tests using `cd backend && python -m pytest -q`.
 
 **Scope:** This is a local portfolio MVP, not a deployment-ready, multi-user, audited production service. Production mode (`APP_ENV=production`) now forces secure cookies; use real HTTPS and complete a deployment security review before exposing any service. Previous notes below describe earlier releases and may not reflect the current authentication behavior.
 
@@ -101,7 +101,7 @@ uvicorn main:app --reload --port 8000
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -161,6 +161,8 @@ python tools/sqlite_recovery.py verify /path/to/database.sqlite
 python tools/sqlite_recovery.py snapshot /path/to/database.sqlite /path/to/new-backup.sqlite
 python tools/sqlite_recovery.py self-test
 ```
+
+Snapshot destinations must support hard links (for example, NTFS or ext4). The tool flushes a verified staging file before publishing the new filename. If publication fails, use a compatible local volume and retry with a fresh name.
 
 **Stop the application and all database writers first.** Use a trusted, local, ordinary SQLite file; the tool refuses WAL, SHM and rollback-journal sidecars. Never delete those files manually to make a check pass. The destination must be a new filename in an existing directory. Keep copies private: they may include credentials, sessions and other data. The utility checks SQLite structure, declared foreign keys and the copied file's SHA-256. It does not establish application-level recoverability, encrypt data or replace a database-specific restore drill. If a copy fails, do not use its partial output. For MySQL or another database engine use its supported backup tools instead. [Recovery CI](.github/workflows/sqlite-recovery.yml).
 

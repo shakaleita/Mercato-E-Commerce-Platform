@@ -100,14 +100,13 @@ def snapshot(source,destination):
         if fingerprint(p)!=before:
             raise ValueError("Reference changed during snapshot.")
         digest=file_sha(staged)
-        # Exclusive creation prevents accidental overwrites; a failed write may
-        # leave a partial output, which must never be treated as verified.
-        fd=os.open(target,os.O_CREAT|os.O_EXCL|os.O_WRONLY|getattr(os,"O_BINARY",0),0o600)
-        with os.fdopen(fd,"wb") as out, staged.open("rb") as inp:
-            for block in iter(lambda:inp.read(1024*1024),b""):
-                out.write(block)
-            out.flush()
+        # Publish the complete file in one no-overwrite operation. Fail closed
+        # on filesystems without hard links instead of exposing partial data.
+        staged.chmod(0o600)
+        with staged.open("r+b") as out:
             os.fsync(out.fileno())
+        idle(target)
+        os.link(staged,target)
         result=inspect_db(target)
         if result["status"]!="PASS" or file_sha(target)!=digest:
             raise ValueError("Final copy failed verification; do not use it.")
@@ -136,6 +135,14 @@ class Checks(unittest.TestCase):
         self.assertEqual(file_sha(output),r["sha256"])
         with closing(connect_read(output)) as db:
             self.assertEqual(db.execute("SELECT pid FROM child").fetchone(),(1,))
+    def test_failed_flush_leaves_no_output(self):
+        from unittest.mock import patch
+        output=self.root/"backup.sqlite"
+        with patch.object(os,"fsync",side_effect=OSError("flush failed")):
+            with self.assertRaisesRegex(OSError,"flush failed"):
+                snapshot(self.source,output)
+        self.assertEqual(list(self.root.iterdir()),[self.source])
+
     def test_no_overwrite(self):
         output=self.root/"backup.sqlite";output.write_text("preserve")
         with self.assertRaises(FileExistsError):snapshot(self.source,output)

@@ -34,6 +34,8 @@ python tools/sqlite_recovery.py verify /path/to/database.sqlite
 python tools/sqlite_recovery.py snapshot /path/to/database.sqlite /path/to/new-backup.sqlite
 ```
 
+يجب أن يدعم مجلد النسخ الاحتياطي الروابط الصلبة مثل NTFS أو ext4. تتحقق الأداة من الملف المؤقت وتكتب محتواه إلى القرص قبل إظهاره بالاسم النهائي. إذا تعذر ذلك، استخدم قرصاً محلياً متوافقاً واسماً جديداً.
+
 <div dir="rtl" align="right">
 
 ## حالة المشروع وأمان الاستخدام
