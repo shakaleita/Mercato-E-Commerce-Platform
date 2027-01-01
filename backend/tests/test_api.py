@@ -94,3 +94,31 @@ def test_revenue_reflects_completed_orders_in_cents():
     assert client.post('/api/orders/'+str(order['order_id'])+'/cancel').status_code==200
     final={x['label']:x['value'] for x in client.get('/api/summary').json()}['Revenue']
     assert round(final-before,2)==0
+
+
+def test_atomic_cart_checkout_and_replay():
+    a=client.post('/api/items',json={'name':'Cart A','price':'1.29','stock':5}).json()
+    b=client.post('/api/items',json={'name':'Cart B','price':'2.35','stock':2}).json()
+    lines=[{'product_id':a['id'],'quantity':2,'expected_price_cents':129},
+           {'product_id':b['id'],'quantity':3,'expected_price_cents':235}]
+    body={'lines':lines,'idempotency_key':'qa-cart-atomic-0001'}
+    def stocks():
+        return {x['id']:x['stock'] for x in client.get('/api/items').json()}
+    before=stocks()
+    assert client.post('/api/cart/checkout',json=body).status_code==409
+    assert stocks()==before
+    lines[1]['quantity']=1
+    lines[1]['expected_price_cents']=236
+    assert client.post('/api/cart/checkout',json=body).status_code==409
+    assert stocks()==before
+    lines[1]['expected_price_cents']=235
+    first=client.post('/api/cart/checkout',json=body)
+    assert first.status_code==200 and first.json()['total_cents']==493
+    assert stocks()[a['id']]==3 and stocks()[b['id']]==1
+    replay=client.post('/api/cart/checkout',json={**body,'lines':list(reversed(lines))})
+    assert replay.status_code==200 and replay.json()['replayed'] is True
+    assert replay.json()['orders']==first.json()['orders']
+    assert stocks()[a['id']]==3 and stocks()[b['id']]==1
+    lines[0]['quantity']=1
+    assert client.post('/api/cart/checkout',json=body).status_code==409
+    assert client.post('/api/cart/checkout',json={**body,'lines':[lines[0],lines[0]]}).status_code==422
