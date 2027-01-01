@@ -130,5 +130,48 @@ def cancel_order(order_id:int):
         con.execute('UPDATE products SET stock=stock+? WHERE id=?',(order['quantity'],order['product_id']))
         return {'id':order_id,'status':'cancelled','restored':order['quantity']}
 
+
+# Multi-product checkout: one transaction, one idempotency receipt, exact cents.
+import json, hashlib
+setup("""CREATE TABLE IF NOT EXISTS cart_receipts(
+ key TEXT PRIMARY KEY, request_sha256 TEXT NOT NULL, receipt_json TEXT NOT NULL);""")
+
+class CartLine(BaseModel):
+    product_id:int=Field(gt=0,strict=True)
+    quantity:int=Field(gt=0,le=10000,strict=True)
+    expected_price_cents:int=Field(ge=0,le=999999900,strict=True)
+
+class CartCheckout(BaseModel):
+    lines:list[CartLine]=Field(min_length=1,max_length=50)
+    idempotency_key:str=Field(min_length=12,max_length=128)
+
+@app.post('/api/cart/checkout')
+def checkout_cart(payload:CartCheckout):
+    if len({line.product_id for line in payload.lines})!=len(payload.lines):
+        raise HTTPException(422,'Each product may occur only once')
+    request=json.dumps([line.model_dump() for line in sorted(payload.lines,key=lambda l:l.product_id)],sort_keys=True,separators=(',',':'))
+    digest=hashlib.sha256(request.encode()).hexdigest()
+    with db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        prior=con.execute('SELECT * FROM cart_receipts WHERE key=?',(payload.idempotency_key,)).fetchone()
+        if prior:
+            if prior['request_sha256']!=digest:raise HTTPException(409,'Idempotency key belongs to a different cart')
+            return {**json.loads(prior['receipt_json']),'replayed':True}
+        receipt={'orders':[],'total_cents':0}
+        for line in sorted(payload.lines,key=lambda l:l.product_id):
+            product=con.execute('SELECT price_cents,stock FROM products WHERE id=?',(line.product_id,)).fetchone()
+            if not product:raise HTTPException(404,'Product not found')
+            if product['price_cents']!=line.expected_price_cents:raise HTTPException(409,'Price changed; review the cart')
+            if product['stock']<line.quantity:raise HTTPException(409,'Insufficient stock; no orders committed')
+            subtotal=product['price_cents']*line.quantity
+            con.execute('UPDATE products SET stock=stock-? WHERE id=?',(line.quantity,line.product_id))
+            cur=con.execute('INSERT INTO orders(product_id,quantity,total,total_cents) VALUES(?,?,?,?)',
+                            (line.product_id,line.quantity,subtotal/100,subtotal))
+            receipt['orders'].append({'order_id':cur.lastrowid,'product_id':line.product_id,'quantity':line.quantity,'total_cents':subtotal})
+            receipt['total_cents']+=subtotal
+        con.execute('INSERT INTO cart_receipts(key,request_sha256,receipt_json) VALUES(?,?,?)',
+                    (payload.idempotency_key,digest,json.dumps(receipt,separators=(',',':'))))
+        return {**receipt,'replayed':False}
+
 from security import install_auth
 install_auth(app,DB)
