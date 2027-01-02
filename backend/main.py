@@ -10,7 +10,6 @@ from pathlib import Path
 
 DB = Path(os.environ.get("APP_DB", str(Path(__file__).parent / "app.db")))
 app = FastAPI(title=APP_TITLE, version="0.3.0")
-app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","), allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 @contextmanager
 def db():
@@ -44,7 +43,7 @@ class Product(BaseModel):
     name:str=Field(min_length=1,max_length=120)
     category:str=Field(default="General",max_length=60)
     price:Decimal = Field(ge=0, le=9999999, decimal_places=2)
-    stock:int = Field(ge=0)
+    stock:int = Field(ge=0, le=1_000_000_000)
 class Checkout(BaseModel):
     product_id:int
     quantity:int = Field(gt=0, le=10000)
@@ -175,6 +174,8 @@ def checkout_cart(payload:CartCheckout):
 
 from security import install_auth
 install_auth(app,DB)
+# Added after the auth guard so it wraps it: a browser must be able to read 401 and 429 replies.
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","), allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 # Single-origin production serving: when a built frontend exists, serve it from
 # this app so SameSite=strict session cookies work without cross-origin CORS.

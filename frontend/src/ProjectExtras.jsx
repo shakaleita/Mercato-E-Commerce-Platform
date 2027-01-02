@@ -49,10 +49,16 @@ function createPath(pattern, fields, allowedQuery) {
   }
   return path + (params.size ? `?${params}` : '');
 }
+function Value({value}) {
+  if (value === null) return '—';
+  if (Array.isArray(value)) return value.length ? <ul className="insight-list">{value.map((item,i)=><li key={i}><Value value={item}/></li>)}</ul> : '—';
+  if (typeof value === 'object') return Object.entries(value).map(([key,item],i)=><React.Fragment key={key}>{i ? ' · ' : ''}{describe(key)}: <Value value={item}/></React.Fragment>);
+  return String(value);
+}
 function DataCard({item}) {
   const pairs = Object.entries(item).filter(([key])=>key !== 'body').slice(0, 9);
   return <article className="insight-card"><dl>
-    {pairs.map(([key,value])=><React.Fragment key={key}><dt>{describe(key)}</dt><dd>{value === null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></React.Fragment>)}
+    {pairs.map(([key,value])=><React.Fragment key={key}><dt>{describe(key)}</dt><dd><Value value={value}/></dd></React.Fragment>)}
   </dl></article>;
 }
 function Result({data}) {

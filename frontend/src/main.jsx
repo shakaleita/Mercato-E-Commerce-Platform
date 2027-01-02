@@ -9,6 +9,7 @@ const fields = [["name", "Product name", "text", "Wireless keyboard"], ["categor
 const defaults = Object.fromEntries(fields.map(([key,,type,initial])=>[key,type==='select'?initial.split('|')[1]:initial]));
 const request = async(path,options={})=>{
  const r=await fetch(API+path,{...options,credentials:'include',headers:{'Content-Type':'application/json',...(options.headers||{})}});
+ if(r.status===401)window.dispatchEvent(new Event('session-expired'));
  if(r.status===204)return null;
  let data=await r.json().catch(()=>({detail:'Unexpected server response'}));
  if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));

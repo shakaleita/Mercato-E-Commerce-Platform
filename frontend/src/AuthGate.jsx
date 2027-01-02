@@ -13,7 +13,10 @@ export default function AuthGate({children}){
   const r=await fetch(API+'/api/auth/setup');if(!r.ok)throw Error('Authentication API unavailable');
   const d=await r.json();if(alive){setSetup(d.needs_setup);setEnabled(d.bootstrap_enabled);setState('login')}
  }catch(e){if(alive){setError(e.message);setState('login')}}})();return()=>{alive=false}},[]);
- async function send(e){e.preventDefault();setBusy(true);setError('');
+ // Any request that comes back 401 means the session expired or was revoked elsewhere.
+ useEffect(()=>{const ended=()=>{setState('login');setSetup(false);setPassword('');setSecurityOpen(false);setCurrentSecret('');setNextSecret('');setSecurityNotice('Your session ended. Please sign in again.')};
+  window.addEventListener('session-expired',ended);return()=>window.removeEventListener('session-expired',ended)},[]);
+ async function send(e){e.preventDefault();setBusy(true);setError('');setSecurityNotice('');
   try{if(setup){const r=await fetch(API+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({username,password,setup_token:token})});const j=await r.json();if(!r.ok)throw Error(j.detail||'Setup failed');setSetup(false);setToken('')}
    const r=await fetch(API+'/api/auth/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
    const j=await r.json();if(!r.ok)throw Error(j.detail||'Login failed');setWho(j.username);setPassword('');setState('ready')

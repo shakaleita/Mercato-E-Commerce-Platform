@@ -4,6 +4,7 @@ import hashlib, hmac, os, secrets, sqlite3, threading, time
 from contextlib import contextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -76,8 +77,31 @@ class PasswordChange(BaseModel):
     current_password:str=Field(min_length=1,max_length=128)
     new_password:str=Field(min_length=12,max_length=128)
 
+def install_input_errors(app:FastAPI):
+    """Answer bad input with a readable 422 instead of crashing with a 500."""
+    def reject(message:str):
+        return JSONResponse({"detail":message},status_code=422)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request:Request,error:RequestValidationError):
+        # The default response echoes the input back, which itself fails for Infinity or broken text.
+        problems=[]
+        for item in error.errors()[:5]:
+            field=".".join(str(part) for part in item["loc"][1:]) or "request"
+            problems.append(f"{field}: {item['msg']}")
+        return reject("; ".join(problems).encode("utf-8","replace").decode())
+
+    @app.exception_handler(OverflowError)
+    async def number_too_large(request:Request,error:OverflowError):
+        return reject("A number is too large")
+
+    @app.exception_handler(UnicodeError)
+    async def unreadable_text(request:Request,error:UnicodeError):
+        return reject("Text contains invalid characters")
+
 def install_auth(app:FastAPI, path:Path):
     initialize(path)
+    install_input_errors(app)
     origins={x.strip() for x in os.getenv("CORS_ORIGINS","http://localhost:5173").split(",") if x.strip()}
     allowed={"/api/health","/api/auth/setup","/api/auth/register","/api/auth/login"}
     failures={}

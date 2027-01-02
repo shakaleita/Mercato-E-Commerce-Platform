@@ -1,5 +1,5 @@
 """Regression tests for the login, session and connection handling in security.py."""
-import os,sqlite3,sys,threading
+import os,sqlite3,sys,tempfile,threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -70,3 +70,18 @@ def test_database_connections_are_closed(tmp_path):
         con.execute("SELECT 1")
     with pytest.raises(sqlite3.ProgrammingError):
         con.execute("SELECT 1")
+
+
+def test_signed_out_browser_can_read_the_rejection():
+    """Without CORS headers on the 401, a separate frontend can never reach the sign-up screen."""
+    import importlib
+    previous=sys.modules.pop("main",None)
+    os.environ["APP_DB"]=str(Path(tempfile.mkdtemp(prefix="cors-"))/"test.db")
+    try:
+        application=importlib.import_module("main").app
+    finally:
+        if previous is not None:
+            sys.modules["main"]=previous
+    response=TestClient(application).get("/api/auth/me",headers={"Origin":"http://localhost:5173"})
+    assert response.status_code==401
+    assert response.headers["access-control-allow-origin"]=="http://localhost:5173"
