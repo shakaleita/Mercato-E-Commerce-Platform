@@ -23,6 +23,13 @@ Try the inventory and checkout workflow. Review stock validation and transaction
 <!-- /DS9-visitor-intro -->
 
 
+## v0.6: Maintenance and verification upgrade
+
+- **Dependency currency:** uvicorn ≥0.54, httpx ≥0.28.1, python-multipart ≥0.0.33, Vite 8 and GitHub Actions v7 — reviewed and merged from the Dependabot queue after local test verification.
+- **Expanded regression suite:** login throttling, logout / logout-all session revocation, API boundary validation, single-checkout idempotency conflicts, cart atomicity on missing products and SPA serving.
+- **CI matrix:** backend tests now run on Python 3.12 and 3.13.
+- **Single-origin deployment:** the API can serve the built React frontend directly (`frontend/dist`), so `SameSite=strict` session cookies work in production without cross-origin CORS. A [Render blueprint](render.yaml) is included for self-hosting; no hosted demo is claimed.
+
 ## v0.5: Engineering upgrade
 
 **Current authentication:** First owner registration requires a server-configured `OWNER_SETUP_TOKEN`. Protected API routes use an HTTP-only session cookie. Owner password changes revoke all active sessions. In production mode (`APP_ENV=production`), the cookie is always `Secure`, even if `COOKIE_SECURE=0` is mistakenly configured. Local HTTP demos should leave `APP_ENV` unset. This is **single-owner demo access**, not organisation RBAC.
@@ -114,7 +121,7 @@ cd backend
 python seed_demo.py
 ```
 
-Inserts synthetic records into an empty local database. The uptime monitor starts empty by design because checks require network access.
+Inserts synthetic records into an empty local database.
 
 ## Tests
 
@@ -133,7 +140,17 @@ python -m pytest -q
 
 ## Security / limitations
 
-This MVP now implements single-owner login, hashed passwords, session revocation, basic login throttling and mutation audit records. It does **not** implement multi-user authorisation, distributed rate limiting or audited production hardening. Use **synthetic demonstration data only**, especially for medical and client-oriented projects. The monitoring application must not be hosted publicly without further network-isolation/SSRF protections. Payments, real medical data, and LLM integrations are intentionally **not** implemented. Do not claim otherwise on your CV.
+This MVP now implements single-owner login, hashed passwords, session revocation, basic login throttling and mutation audit records. It does **not** implement multi-user authorisation, distributed rate limiting or audited production hardening. Use **synthetic demonstration data only**, especially for medical and client-oriented projects. Payments, real medical data, and LLM integrations are intentionally **not** implemented. Do not claim otherwise on your CV.
+
+## Deploy your own instance
+
+The repository ships a [Render blueprint](render.yaml) that builds the React frontend and serves it from the FastAPI process on one origin (required for `SameSite=strict` session cookies):
+
+1. Fork this repository and create a new Blueprint instance on Render pointing at your fork.
+2. Set `CORS_ORIGINS` to your service URL (for example `https://your-service.onrender.com`) when prompted.
+3. After the first deploy, read the generated `OWNER_SETUP_TOKEN` from the service environment and register the owner account.
+
+`APP_ENV=production` forces `Secure` cookies; Render terminates HTTPS for you. This remains a single-owner demonstration deployment — complete a security review before entering any real data.
 
 ## License
 
@@ -163,4 +180,3 @@ python tools/sqlite_recovery.py self-test
 ```
 
 **Stop the application and all database writers first.** Use a trusted, local, ordinary SQLite file; the tool refuses WAL, SHM and rollback-journal sidecars. Never delete those files manually to make a check pass. The destination must be a new filename in an existing directory. Keep copies private: they may include credentials, sessions and other data. The utility checks SQLite structure, declared foreign keys and the copied file's SHA-256. It does not establish application-level recoverability, encrypt data or replace a database-specific restore drill. If a copy fails, do not use its partial output. For MySQL or another database engine use its supported backup tools instead. [Recovery CI](.github/workflows/sqlite-recovery.yml).
-

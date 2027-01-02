@@ -41,8 +41,8 @@ def health():
 setup("""CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,price REAL NOT NULL CHECK(price>=0),stock INTEGER NOT NULL CHECK(stock>=0));
 CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY,product_id INTEGER NOT NULL,quantity INTEGER NOT NULL,total REAL NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(product_id) REFERENCES products(id));""")
 class Product(BaseModel):
-    name:str
-    category:str="General"
+    name:str=Field(min_length=1,max_length=120)
+    category:str=Field(default="General",max_length=60)
     price:Decimal = Field(ge=0, le=9999999, decimal_places=2)
     stock:int = Field(ge=0)
 class Checkout(BaseModel):
@@ -175,3 +175,13 @@ def checkout_cart(payload:CartCheckout):
 
 from security import install_auth
 install_auth(app,DB)
+
+# Single-origin production serving: when a built frontend exists, serve it from
+# this app so SameSite=strict session cookies work without cross-origin CORS.
+def mount_spa(application, directory):
+    from fastapi.staticfiles import StaticFiles
+    application.mount("/", StaticFiles(directory=str(directory), html=True), name="spa")
+
+STATIC_DIR = Path(os.environ.get("STATIC_DIR", str(Path(__file__).parent.parent / "frontend" / "dist")))
+if STATIC_DIR.is_dir():
+    mount_spa(app, STATIC_DIR)

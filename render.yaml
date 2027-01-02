@@ -1,0 +1,18 @@
+# One-click self-hosting blueprint. Single origin: FastAPI serves the built
+# React frontend so SameSite=strict session cookies work in production.
+services:
+  - type: web
+    name: mercato
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt && npm --prefix frontend install && npm --prefix frontend run build
+    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: OWNER_SETUP_TOKEN
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
