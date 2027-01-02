@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 temp = tempfile.mkdtemp(prefix='portfolio-test-')
 os.environ['APP_DB']=str(Path(temp)/'test.db')
+os.environ['STATIC_DIR']=str(Path(temp)/'no-built-frontend')  # same result with or without a local build
 os.environ['OWNER_SETUP_TOKEN']='test-only-setup-token-1234567890123'
 if 'main' in sys.modules: del sys.modules['main']
 from main import app

@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import './auth.css';
-const API=import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API=import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
 export default function AuthGate({children}){
  const [state,setState]=useState('loading'),[setup,setSetup]=useState(false),[enabled,setEnabled]=useState(false);
  const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[token,setToken]=useState('');

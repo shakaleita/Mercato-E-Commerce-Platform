@@ -1,6 +1,7 @@
 """Single-owner demo authentication. Not a multi-tenant authorization system."""
 from __future__ import annotations
-import hashlib, hmac, os, secrets, sqlite3, time
+import hashlib, hmac, os, secrets, sqlite3, threading, time
+from contextlib import contextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -8,15 +9,27 @@ from pydantic import BaseModel, Field
 
 COOKIE_NAME = "portfolio_session"
 SESSION_TTL = 12 * 60 * 60
+LOGIN_WINDOW = 5 * 60
+LOGIN_LIMIT = 10
+
+def same_secret(a: str, b: str) -> bool:
+    """Constant-time comparison that also accepts non-ASCII text."""
+    return hmac.compare_digest(a.encode("utf-8", "surrogatepass"), b.encode("utf-8", "surrogatepass"))
 
 def secure_cookie_required() -> bool:
     return os.getenv("APP_ENV","").lower()=="production" or os.getenv("COOKIE_SECURE","0")=="1"
 
+@contextmanager
 def connect(path: Path):
+    """Commit or roll back like sqlite3's own context manager, then close."""
     con=sqlite3.connect(path, timeout=10)
-    con.row_factory=sqlite3.Row
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    try:
+        con.row_factory=sqlite3.Row
+        con.execute("PRAGMA foreign_keys=ON")
+        with con:
+            yield con
+    finally:
+        con.close()
 
 def initialize(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,6 +81,21 @@ def install_auth(app:FastAPI, path:Path):
     origins={x.strip() for x in os.getenv("CORS_ORIGINS","http://localhost:5173").split(",") if x.strip()}
     allowed={"/api/health","/api/auth/setup","/api/auth/register","/api/auth/login"}
     failures={}
+    failures_lock=threading.Lock()
+    # Checked when the username is unknown, so both cases do the same work.
+    unused_hash=digest(secrets.token_urlsafe(32))
+
+    def reserve_login_attempt(client:str):
+        """Count the attempt before checking the password, so parallel requests cannot exceed the limit."""
+        now=time.time()
+        with failures_lock:
+            for key in [k for k,v in failures.items() if now-v[-1]>=LOGIN_WINDOW]:
+                del failures[key]
+            attempts=[t for t in failures.get(client,[]) if now-t<LOGIN_WINDOW]
+            if len(attempts)>=LOGIN_LIMIT:
+                raise HTTPException(429,"Too many attempts")
+            failures[client]=attempts+[now]
+
     @app.middleware("http")
     async def auth_guard(request:Request,call_next):
         route=request.url.path
@@ -108,7 +136,7 @@ def install_auth(app:FastAPI, path:Path):
     @app.post("/api/auth/register",status_code=201)
     def register(data:BootstrapCredentials):
         expected=os.getenv("OWNER_SETUP_TOKEN","")
-        if len(expected)<24 or not hmac.compare_digest(data.setup_token,expected):
+        if len(expected)<24 or not same_secret(data.setup_token,expected):
             raise HTTPException(403,"Owner setup requires a server-configured setup token")
         with connect(path) as con:
             con.execute("BEGIN IMMEDIATE")
@@ -120,17 +148,16 @@ def install_auth(app:FastAPI, path:Path):
 
     @app.post("/api/auth/login")
     def login(data:Credentials, request:Request,response:Response):
+        client=request.client.host if request.client else "unknown"
+        reserve_login_attempt(client)
         now=time.time()
-        key=(request.client.host if request.client else "unknown")+":"+data.username.lower()
-        attempts=[v for v in failures.get(key,[]) if now-v<300]
-        failures[key]=attempts
-        if len(attempts)>=10:raise HTTPException(429,"Too many attempts")
         with connect(path) as con:
             user=con.execute("SELECT * FROM app_users WHERE username=?",(data.username.lower(),)).fetchone()
-            if user is None or not verify(data.password,user["password_hash"]):
-                attempts.append(now)
+            password_ok=verify(data.password,user["password_hash"] if user else unused_hash)
+            if user is None or not password_ok:
                 raise HTTPException(401,"Invalid credentials")
-            failures.pop(key,None)
+            with failures_lock:
+                failures.pop(client,None)
             token=secrets.token_hex(32)
             con.execute("DELETE FROM app_sessions WHERE expires_at<=?",(int(now),))
             con.execute("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),user["id"],int(now)+SESSION_TTL))
@@ -141,7 +168,7 @@ def install_auth(app:FastAPI, path:Path):
     @app.post("/api/auth/change-password")
     def change_password(data:PasswordChange,request:Request,response:Response):
         """Rotate the owner password, invalidating *all* active sessions."""
-        if hmac.compare_digest(data.current_password,data.new_password):
+        if same_secret(data.current_password,data.new_password):
             raise HTTPException(422,"Choose a different new password")
         with connect(path) as con:
             con.execute("BEGIN IMMEDIATE")

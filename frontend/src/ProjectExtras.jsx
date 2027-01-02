@@ -33,7 +33,7 @@ const CONFIG = {
     ]
   }
 };
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
 
 function describe(key) {
   return key.replaceAll('_',' ').replace(/\b\w/g, c => c.toUpperCase());
